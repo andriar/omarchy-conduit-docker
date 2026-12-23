@@ -1,0 +1,27 @@
+# Conduit Docker
+
+Docker containers in the [Omarchy](https://omarchy.org) bar, in the Conduit Dot design.
+
+## Features
+- The bar shows how many containers are running. An exclamation-mark icon and a second count mean some are unhealthy or restarting.
+- The popup groups containers by Compose project. Faults come first, then running ones; stopped projects are folded.
+- One switch starts or stops a container, or a whole project (through `docker compose -p`).
+- Per container: logs in a terminal, restart, and copy of its published address.
+- Stopping a project, or anything with `prod` in its name, asks twice. Change the word in the widget settings.
+- Keys: Up, Down, Left, Right (fold), Enter (switch), `o` logs, `t` restart, `c` copy, `r` refresh.
+- English and Indonesian.
+
+## Requirements
+Omarchy 4, and Docker usable without `sudo` (your user in the `docker` group).
+
+## Using it
+Left click opens the list, right click refreshes. From a keybinding: `omarchy-shell io.github.andriar.conduit-docker toggle`.
+
+## Security and privacy
+The widget runs `docker ps` to list. It starts, stops, unpauses, restarts or reads logs only when you ask. It never removes anything and makes no network requests of its own.
+
+## Contributing
+Run `scripts/check.sh`. The `Conduit*.qml` files and `Glyphs.js` are a pinned copy of the shared kit; update them with `scripts/sync-ui.sh`.
+
+## License
+MIT

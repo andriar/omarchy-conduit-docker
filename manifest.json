@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.andriar.conduit-docker",
+  "name": "Conduit Docker",
+  "version": "0.4.0",
+  "author": "andriar",
+  "license": "MIT",
+  "description": "Docker containers in the Omarchy bar: running and unhealthy counts, and a switch to start or stop each container.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Conduit Docker",
+    "description": "See your containers and switch them on and off.",
+    "category": "Development",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "refreshIntervalSec": 10,
+      "confirmStop": "prod"
+    },
+    "schema": [
+      {
+        "key": "refreshIntervalSec",
+        "type": "integer",
+        "label": "Refresh interval (seconds)",
+        "min": 3,
+        "max": 120,
+        "step": 1,
+        "defaultValue": 10
+      },
+      {
+        "key": "confirmStop",
+        "type": "string",
+        "label": "Ask twice before stopping names containing",
+        "defaultValue": "prod"
+      }
+    ]
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "title": "Docker",
+  "loading": "Checking Docker…",
+  "unavailable": "Docker is not reachable",
+  "empty": "No containers",
+  "running": {
+    "one": "%1 running",
+    "other": "%1 running"
+  },
+  "unhealthy": {
+    "one": "%1 unhealthy",
+    "other": "%1 unhealthy"
+  },
+  "more": {
+    "one": "%1 more not shown",
+    "other": "%1 more not shown"
+  },
+  "tip.refresh": "Refresh (r)",
+  "fail.start": "Could not start %1",
+  "fail.stop": "Could not stop %1",
+  "fail.unpause": "Could not resume %1",
+  "total": {
+    "one": "%1 container in total",
+    "other": "%1 containers in total"
+  },
+  "group.count": "%1 of %2 running",
+  "confirm.stop": "Switch again to stop",
+  "confirm.restart": "Click again to restart",
+  "tip.logs": "Logs (o)",
+  "tip.restart": "Restart (t)",
+  "tip.copy": "Copy address (c)",
+  "tip.expand": "Show containers",
+  "tip.collapse": "Hide containers",
+  "copied": "Copied %1",
+  "busy.start": "Starting…",
+  "busy.stop": "Stopping…",
+  "busy.restart": "Restarting…",
+  "busy.unpause": "Resuming…",
+  "fail.restart": "Could not restart %1",
+  "unavailable.hint": "Check that the Docker service is running and that your user may use it.",
+  "empty.hint": "Create one with docker run or docker compose up, and it shows up here.",
+  "retry": "Try again"
+}

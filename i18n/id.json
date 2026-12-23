@@ -1,0 +1,39 @@
+{
+  "title": "Docker",
+  "loading": "Memeriksa Docker…",
+  "unavailable": "Docker tidak bisa dihubungi",
+  "empty": "Tidak ada container",
+  "running": {
+    "other": "%1 berjalan"
+  },
+  "unhealthy": {
+    "other": "%1 bermasalah"
+  },
+  "more": {
+    "other": "%1 lainnya tidak ditampilkan"
+  },
+  "tip.refresh": "Muat ulang (r)",
+  "fail.start": "Gagal menyalakan %1",
+  "fail.stop": "Gagal menghentikan %1",
+  "fail.unpause": "Gagal melanjutkan %1",
+  "total": {
+    "other": "Total %1 container"
+  },
+  "group.count": "%1 dari %2 berjalan",
+  "confirm.stop": "Geser sekali lagi untuk menghentikan",
+  "confirm.restart": "Klik sekali lagi untuk restart",
+  "tip.logs": "Log (o)",
+  "tip.restart": "Restart (t)",
+  "tip.copy": "Salin alamat (c)",
+  "tip.expand": "Tampilkan container",
+  "tip.collapse": "Sembunyikan container",
+  "copied": "%1 disalin",
+  "busy.start": "Menyalakan…",
+  "busy.stop": "Menghentikan…",
+  "busy.restart": "Restart…",
+  "busy.unpause": "Melanjutkan…",
+  "fail.restart": "Gagal restart %1",
+  "unavailable.hint": "Cek apakah service Docker jalan dan user Anda boleh memakainya.",
+  "empty.hint": "Buat lewat docker run atau docker compose up, nanti muncul di sini.",
+  "retry": "Coba lagi"
+}

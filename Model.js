@@ -15,10 +15,14 @@ function kindOf(state, status) {
   return status.indexOf("(unhealthy)") >= 0 ? "unhealthy" : "running"
 }
 
-// The first published host port, or "".
-function portOf(ports) {
-  var m = /:(\d{1,5})(?:-\d+)?->/.exec(String(ports || ""))
-  return m ? m[1] : ""
+// The first published TCP port as { port, address }. A wildcard binding is reached over
+// loopback; a specific one only at its own address. Both are "" when nothing is published.
+function published(ports) {
+  var m = /(?:^|, )(\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-fA-F:]+\]|::):(\d{1,5})(?:-\d+)?->[\d-]+\/tcp/.exec(String(ports || ""))
+  if (!m) return { port: "", address: "" }
+  var host = m[1] === "0.0.0.0" ? "127.0.0.1" : m[1] === "::" || m[1] === "[::]" ? "[::1]" : m[1]
+  if (host.indexOf(":") >= 0 && host.charAt(0) !== "[") host = "[" + host + "]"
+  return { port: m[2], address: host + ":" + m[2] }
 }
 
 // Lines are "id\tstate\tstatus\tname\tproject\tports". Counts cover every container; only rows are capped.
@@ -33,7 +37,7 @@ function parse(text) {
     if (p[1] === "running") running++
     if (kind === "unhealthy") unhealthy++
     rows.push({ type: "row", id: p[0], state: p[1], status: clip(p[2]), name: clip(p[3]),
-                project: PROJECT.test(p[4] || "") ? p[4] : "", port: portOf(p[5]), kind: kind,
+                project: PROJECT.test(p[4] || "") ? p[4] : "", port: published(p[5]).port, address: published(p[5]).address, kind: kind,
                 on: p[1] === "running" || p[1] === "restarting" })
   }
   return { running: running, unhealthy: unhealthy, total: rows.length, rows: rows.slice(0, MAX_ROWS) }

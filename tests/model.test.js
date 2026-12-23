@@ -53,3 +53,12 @@ test("untrusted values are refused or bounded", () => {
   assert.strictEqual(M.reason("a\n" + "e".repeat(500) + "\n").length, 120)
   assert.strictEqual(M.parse(Array.from({ length: 150 }, (_, i) => line(i, "running", `c${i}`)).join("\n")).rows.length, 100)
 })
+
+test("the copied address follows the binding", () => {
+  const at = (ports) => M.parse(line(1, "running", "x", "", "Up", ports)).rows[0].address
+  assert.strictEqual(at("0.0.0.0:8080->80/tcp, [::]:8080->80/tcp"), "127.0.0.1:8080")
+  assert.strictEqual(at("192.168.1.5:5432->5432/tcp"), "192.168.1.5:5432")
+  assert.strictEqual(at(":::9000->9000/tcp"), "[::1]:9000")
+  assert.strictEqual(at("53/udp, 127.0.0.1:53->53/udp"), "")
+  assert.strictEqual(at("6379/tcp"), "")
+})

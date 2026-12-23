@@ -93,11 +93,12 @@ Panel {
   }
   function copyAddress(item) {
     if (!item || item.type !== "row" || !item.port) return
-    var address = "127.0.0.1:" + item.port
-    Quickshell.execDetached(["wl-copy", address])
-    noteText = strings.t("copied").arg(address)
+    Quickshell.execDetached(["wl-copy", item.address])
+    noteText = strings.t("copied").arg(item.address)
+    noteTimer.restart()
   }
 
+  Timer { id: noteTimer; interval: 3000; onTriggered: root.noteText = "" }
   Timer { id: disarm; interval: 4000; onTriggered: root.armed = "" }
 
   readonly property string summary: {
@@ -214,13 +215,13 @@ Panel {
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onMoveRequested: function(dx, dy) {
         var n = root.items.length
-        if (n === 0) return
+        if (n === 0) { blank.actionFocused = true; return }
         if (dy === 0) { root.fold(root.items[root.cursor], dx > 0); return }
         root.armed = ""
         root.cursor = Math.max(0, Math.min(n - 1, root.cursor + dy))
         list.positionViewAtIndex(root.cursor, ListView.Contain)
       }
-      onActivateRequested: root.flip(root.items[root.cursor])
+      onActivateRequested: blank.needed ? blank.activate() : root.flip(root.items[root.cursor])
       onTextKey: function(t) {
         var item = root.items[root.cursor]
         if (t === "r") root.refreshNow()
@@ -279,6 +280,7 @@ Panel {
 
         ConduitEmptyState {
           id: blank
+          onVisibleChanged: actionFocused = false
           readonly property bool needed: !root.loaded || !root.available || root.info.total === 0
           visible: needed
           width: parent.width
@@ -367,7 +369,8 @@ Panel {
                 anchors.centerIn: parent
                 visible: row.group && !row.busy && !row.fault
                 name: row.item.expanded ? "chevron-down" : "chevron-right"
-                pitch: 1.5
+                small: true
+                pitch: 2
                 lit: root.foreground
                 unlit: "transparent"
               }

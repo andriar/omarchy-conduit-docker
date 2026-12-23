@@ -14,6 +14,13 @@ Docker containers in the [Omarchy](https://omarchy.org) bar, in the Conduit Dot 
 ## Requirements
 Omarchy 4, and Docker usable without `sudo` (your user in the `docker` group).
 
+## Install
+```
+omarchy plugin add https://github.com/andriar/omarchy-conduit-docker
+omarchy bar put io.github.andriar.conduit-docker
+```
+Or, with the rest of the family: `./conduit install docker` in [omarchy-conduit](https://github.com/andriar/omarchy-conduit).
+
 ## Using it
 Left click opens the list, right click refreshes. From a keybinding: `omarchy-shell io.github.andriar.conduit-docker toggle`.
 

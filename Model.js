@@ -43,40 +43,93 @@ function parse(text) {
   return { running: running, unhealthy: unhealthy, total: rows.length, rows: rows.slice(0, MAX_ROWS) }
 }
 
-// Turns rows into list items: a header per Compose project followed by its containers, and lone
-// containers on their own. Unhealthy comes first, then running, then the rest, by name.
-// `memo` ({ order: [], expanded: {} }) keeps order and folding still while the popup is open,
-// so nothing jumps away when it is switched. Pass a fresh one each time the popup opens.
+// Exit codes that mean somebody stopped the container: clean exit, Ctrl+C, and the two signals
+// `docker stop` ends with. Anything else is a container that fell over.
+var STOPPED_CODES = [0, 130, 137, 143]
+
+function crashed(row) {
+  var m = /^Exited \((\d+)\)/.exec(row.status)
+  return row.state === "exited" && m !== null && STOPPED_CODES.indexOf(Number(m[1])) < 0
+}
+
+function needsAttention(row) {
+  return row.kind === "unhealthy" || crashed(row)
+}
+
+// A fresh layout memory. It keeps order, placement and folding still while the popup is open,
+// so nothing jumps away when it is switched. Pass a new one each time the popup opens.
+function memory() {
+  return { order: [], expanded: {}, attention: {}, stopped: {}, bucket: false }
+}
+
+// Turns rows into list items: what needs attention, then a header per Compose project followed by
+// its containers, with lone containers on their own, then everything stopped folded under one header.
 function layout(rows, memo) {
-  var units = {}, keys = []
-  for (var i = 0; i < rows.length; i++) {
-    var r = rows[i]
+  var attention = [], units = {}, keys = []
+  rows.forEach(function(r) {
+    if (memo.attention[r.id] === undefined) memo.attention[r.id] = needsAttention(r)
     var key = r.project ? "p:" + r.project : "c:" + r.name
-    if (!units[key]) { units[key] = { key: key, project: r.project, name: r.project || r.name, rows: [] }; keys.push(key) }
-    units[key].rows.push(r)
-  }
-  function rank(u) {
-    if (u.rows.some(function(r) { return r.kind === "unhealthy" })) return 0
-    return u.rows.some(function(r) { return r.on }) ? 1 : 2
-  }
+    if (!units[key]) { units[key] = { key: key, project: r.project, name: r.project || r.name, all: [], rows: [] }; keys.push(key) }
+    units[key].all.push(r)
+    r.depth = 0
+    r.attention = memo.attention[r.id]
+    if (r.attention) attention.push(r)
+    else units[key].rows.push(r)
+  })
+  function byName(a, b) { return a.name.localeCompare(b.name) }
+  attention.sort(byName)
+
+  // A lone container that needs attention is listed there and nowhere else.
+  keys = keys.filter(function(k) { return units[k].project || units[k].rows.length })
   var fresh = keys.filter(function(k) { return memo.order.indexOf(k) < 0 })
-  fresh.sort(function(a, b) { return rank(units[a]) - rank(units[b]) || units[a].name.localeCompare(units[b].name) })
+  fresh.forEach(function(k) {
+    var u = units[k]
+    memo.stopped[k] = u.rows.length > 0 && !u.all.some(function(r) { return r.on || r.state === "paused" || memo.attention[r.id] })
+  })
+  fresh.sort(function(a, b) { return byName(units[a], units[b]) })
   memo.order = memo.order.concat(fresh)
+  var shown = memo.order.filter(function(k) { return keys.indexOf(k) >= 0 })
+  var stopped = shown.filter(function(k) { return memo.stopped[k] })
+  // One stopped thing is not worth folding away.
+  if (stopped.length > 1) memo.bucket = true
+  var active = memo.bucket ? shown.filter(function(k) { return !memo.stopped[k] }) : shown
 
   var items = []
-  memo.order.forEach(function(k) {
+  function section(name) { items.push({ type: "section", key: "s:" + name, name: name }) }
+  function add(k, depth) {
     var u = units[k]
-    if (!u) return
-    u.rows.sort(function(a, b) { return a.name.localeCompare(b.name) })
-    if (!u.project) { items.push(u.rows[0]); return }
-    if (memo.expanded[k] === undefined) memo.expanded[k] = rank(u) < 2
-    var on = u.rows.filter(function(r) { return r.on }).length
-    items.push({ type: "group", key: k, project: u.project, name: u.project, total: u.rows.length, running: on,
-                 unhealthy: u.rows.filter(function(r) { return r.kind === "unhealthy" }).length,
+    u.rows.sort(byName)
+    if (!u.project) { u.rows[0].depth = depth; items.push(u.rows[0]); return }
+    if (memo.expanded[k] === undefined) memo.expanded[k] = !memo.stopped[k]
+    var on = u.all.filter(function(r) { return r.on }).length
+    items.push({ type: "group", key: k, project: u.project, name: u.project, depth: depth, total: u.all.length, running: on,
+                 unhealthy: u.all.filter(function(r) { return r.kind === "unhealthy" }).length,
                  on: on > 0, expanded: memo.expanded[k] })
-    if (memo.expanded[k]) items = items.concat(u.rows)
-  })
+    if (memo.expanded[k]) u.rows.forEach(function(r) { r.depth = depth + 1; items.push(r) })
+  }
+
+  if (attention.length) { section("attention"); items = items.concat(attention) }
+  if (shown.length) section(shown.some(function(k) { return units[k].project }) ? "projects" : "containers")
+  active.forEach(function(k) { add(k, 0) })
+  if (memo.bucket && stopped.length) {
+    if (memo.expanded.stopped === undefined) memo.expanded.stopped = false
+    var total = stopped.reduce(function(n, k) { return n + units[k].all.length }, 0)
+    items.push({ type: "group", bucket: true, key: "stopped", project: "", name: "", depth: 0, total: total, running: 0,
+                 unhealthy: 0, on: false, expanded: memo.expanded.stopped })
+    if (memo.expanded.stopped) stopped.forEach(function(k) { add(k, 1) })
+  }
   return items
+}
+
+// The next row the keyboard can stand on, going `dy` from `from` (-1: not on the list yet).
+function step(items, from, dy) {
+  var i = from
+  for (var n = from + dy; n >= 0 && n < items.length; n += dy) {
+    if (items[n].type !== "section") return n
+  }
+  if (i >= 0) return i
+  for (var f = 0; f < items.length; f++) if (items[f].type !== "section") return f
+  return -1
 }
 
 // The docker subcommand that flips a switch.
@@ -106,4 +159,4 @@ function reason(stderr) {
 }
 
 if (typeof module !== "undefined")
-  module.exports = { parse: parse, layout: layout, verbFor: verbFor, argvFor: argvFor, needsConfirm: needsConfirm, reason: reason }
+  module.exports = { parse: parse, layout: layout, memory: memory, step: step, crashed: crashed, verbFor: verbFor, argvFor: argvFor, needsConfirm: needsConfirm, reason: reason }

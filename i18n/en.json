@@ -39,5 +39,16 @@
   "fail.restart": "Could not restart %1",
   "unavailable.hint": "Check that the Docker service is running and that your user may use it.",
   "empty.hint": "Create one with docker run or docker compose up, and it shows up here.",
-  "retry": "Try again"
+  "retry": "Try again",
+  "of.running": "of %1 running",
+  "section.attention": "Needs attention",
+  "section.projects": "Projects",
+  "section.containers": "Containers",
+  "stopped.title": "Stopped",
+  "row.unhealthy": "Unhealthy",
+  "row.crashed": "Stopped with an error, %1",
+  "stopped.count": {
+    "one": "%1 container",
+    "other": "%1 containers"
+  }
 }

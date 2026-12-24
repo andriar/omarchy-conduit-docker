@@ -4,7 +4,7 @@ Docker containers in the [Omarchy](https://omarchy.org) bar, in the Conduit Dot 
 
 ## Features
 - The bar shows how many containers are running. An exclamation-mark icon and a second count mean some are unhealthy or restarting.
-- The popup groups containers by Compose project. Faults come first, then running ones; stopped projects are folded.
+- The popup puts containers that need attention first (unhealthy, restarting, or exited with an error), then Compose projects and lone containers. Everything stopped folds into one row.
 - One switch starts or stops a container, or a whole project (through `docker compose -p`).
 - Per container: logs in a terminal, restart, and copy of its published address.
 - Stopping a project, or anything with `prod` in its name, asks twice. Change the word in the widget settings.

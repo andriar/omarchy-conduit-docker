@@ -23,7 +23,7 @@ Panel {
   property bool available: false
   property var info: Model.parse("")
   property var items: []
-  property var memo: ({ order: [], expanded: {} })
+  property var memo: Model.memory()
   property string busyKey: ""
   property string busyVerb: ""
   property string armed: ""
@@ -39,7 +39,9 @@ Panel {
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
   readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
   readonly property color dim: Qt.darker(foreground, 1.55)
-  readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
+  // Words are set in a sans; ports and measurements keep the bar's monospace.
+  readonly property string fontFamily: "Adwaita Sans"
+  readonly property string monoFamily: bar ? bar.fontFamily : Style.font.family
 
   readonly property string i18nDir: String(Qt.resolvedUrl("i18n")).replace(/^qs:\/\//, "")
   Commons.Translations { id: strings; directory: root.i18nDir }
@@ -50,7 +52,7 @@ Panel {
   onOpenedChanged: {
     if (!opened) return
     cursor = -1; armed = ""; errorText = ""; noteText = ""
-    memo = { order: [], expanded: {} }
+    memo = Model.memory()
     relayout()
     refresh()
   }
@@ -59,14 +61,14 @@ Panel {
   function refreshNow() { asked = true; refresh() }
   function count(key, n) { return strings.tn(key, n).arg(Commons.I18n.formatNumber(n)) }
   function relayout() { items = Model.layout(info.rows, memo) }
-  function keyOf(item) { return item.type === "group" ? item.key : item.id }
+  function keyOf(item) { return item.type === "row" ? item.id : item.key }
   // Everything in a project is busy while the project is.
   function isBusy(item) {
     return busyKey !== "" && (busyKey === keyOf(item) || busyKey === "p:" + item.project)
   }
 
   function run(item, verb) {
-    if (!item || action.running) return
+    if (!item || item.bucket || item.type === "section" || action.running) return
     var want = verb + ":" + keyOf(item)
     if (Model.needsConfirm(item, verb, confirmStop) && armed !== want) {
       armed = want
@@ -79,7 +81,11 @@ Panel {
     action.command = Model.argvFor(item, verb)
     action.running = true
   }
-  function flip(item) { if (item) run(item, Model.verbFor(item)) }
+  function flip(item) {
+    if (!item) return
+    if (item.bucket) fold(item, !item.expanded)
+    else run(item, Model.verbFor(item))
+  }
   function fold(item, open) {
     if (!item || item.type !== "group") return
     memo.expanded[item.key] = open
@@ -109,20 +115,25 @@ Panel {
     if (info.unhealthy > 0) parts.push(count("unhealthy", info.unhealthy))
     return parts.join(" · ")
   }
-  // The popup already shows the running count as a numeral, so its line does not repeat it.
-  readonly property string subline: {
-    if (!loaded || !available || info.total === 0) return summary
-    var parts = [count("total", info.total)]
-    if (info.unhealthy > 0) parts.push(count("unhealthy", info.unhealthy))
-    return parts.join(" · ")
+  // What a section label says.
+  function sectionName(name) { return strings.t("section." + name) }
+  // The second line of a container. The port is drawn apart, in monospace.
+  function detailOf(item) {
+    if (item.attention && item.kind === "unhealthy" && item.state === "running") return strings.t("row.unhealthy")
+    if (item.attention && Model.crashed(item)) return strings.t("row.crashed").arg(item.status.replace(/^Exited \(\d+\) /, ""))
+    return item.status
   }
 
-  // Bar marks, 6 x 6: stacked containers on a hull; an exclamation mark for a fault.
+  // Bar marks, 14 x 14 square dots: containers stacked on a hull, their outlines when nothing
+  // runs, an exclamation mark for a fault.
   readonly property var markPattern: info.unhealthy > 0
-    ? ["..##..", "..##..", "..##..", "......", "..##..", "..##.."]
+    ? ["......##......", "......##......", "......##......", "......##......", "......##......", "......##......", "......##......",
+       "......##......", "..............", "..............", "......##......", "......##......", "..............", ".............."]
     : info.running > 0
-      ? ["..##..", "..##..", "##..##", "##..##", "......", "######"]
-      : ["......", "......", ".#..#.", "......", "......", "######"]
+      ? ["..............", ".....####.....", ".....####.....", ".....####.....", "..............", "####.####.####", "####.####.####",
+         "####.####.####", "..............", "##############", "##############", ".############.", "..##########..", ".............."]
+      : ["..............", "..............", "..............", "..............", "..............", "####.####.####", "#..#.#..#.#..#",
+         "####.####.####", "..............", "##############", "#............#", ".#..........#.", "..##########..", ".............."]
 
   Process {
     id: ps
@@ -177,8 +188,9 @@ Panel {
     iconComponent: Component {
       ConduitDotMatrix {
         pattern: root.markPattern
-        pitch: 2
-        dotSize: 2
+        pitch: 1
+        dotSize: 1
+        square: true
         unlit: "transparent"
         lit: button.foreground
       }
@@ -205,8 +217,9 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: panel.loadedContent
-    contentWidth: panel.fittedContentWidth(Style.space(460))
-    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(640))
+    padding: Style.space(24)
+    contentWidth: panel.fittedContentWidth(Style.space(432))
+    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(552))
 
     content: PanelKeyCatcher {
       implicitHeight: column.implicitHeight
@@ -214,11 +227,10 @@ Panel {
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onMoveRequested: function(dx, dy) {
-        var n = root.items.length
-        if (n === 0) { blank.actionFocused = true; return }
+        if (blank.needed) { blank.actionFocused = true; return }
         if (dy === 0) { root.fold(root.items[root.cursor], dx > 0); return }
         root.armed = ""
-        root.cursor = Math.max(0, Math.min(n - 1, root.cursor + dy))
+        root.cursor = Model.step(root.items, root.cursor, dy)
         list.positionViewAtIndex(root.cursor, ListView.Contain)
       }
       onActivateRequested: blank.needed ? blank.activate() : root.flip(root.items[root.cursor])
@@ -233,41 +245,53 @@ Panel {
       Column {
         id: column
         width: parent.width
-        spacing: Style.space(8)
-        property int inset: Style.space(10)
+        // The panel's padding is the only inset: everything starts at the same edge.
+        spacing: Style.space(18)
 
         Item {
           width: parent.width
-          height: Math.max(title.implicitHeight, refreshButton.implicitHeight) + Style.space(2)
+          height: refreshButton.implicitHeight
 
           Text {
             id: title
             anchors.left: parent.left
-            anchors.leftMargin: column.inset
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
             text: strings.t("title")
             color: root.foreground
             font.family: root.fontFamily
-            font.pixelSize: Style.font.title
-            font.bold: true
+            font.pixelSize: Math.round(Style.font.title * 1.2)
+            font.weight: Font.DemiBold
           }
 
+          // How many run, out of how many there are.
           ConduitDotNumeral {
+            id: count
             anchors.left: title.right
             anchors.leftMargin: Style.space(12)
             anchors.verticalCenter: parent.verticalCenter
             slots: String(Math.min(99, root.info.running)).length
-            pitch: Style.space(3)
+            pitch: Style.space(5)
             lit: root.foreground
             text: String(Math.min(99, root.info.running))
-            visible: root.info.running > 0
+            visible: !blank.needed
+          }
+          Text {
+            anchors.left: count.right
+            anchors.leftMargin: Style.space(12)
+            anchors.verticalCenter: parent.verticalCenter
+            visible: !blank.needed
+            textFormat: Text.PlainText
+            text: strings.t("of.running").arg(Commons.I18n.formatNumber(root.info.total))
+            color: root.dim
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.body
           }
 
           ConduitIconButton {
             id: refreshButton
             anchors.right: parent.right
-            anchors.rightMargin: column.inset - Style.space(4)
+            anchors.rightMargin: -(width - Style.space(18)) / 2
             anchors.verticalCenter: parent.verticalCenter
             icon: "refresh"
             tooltipText: strings.t("tip.refresh")
@@ -297,13 +321,11 @@ Panel {
         }
 
         Text {
-          visible: !blank.needed
+          visible: !blank.needed && text !== ""
           textFormat: Text.PlainText
           width: parent.width
-          leftPadding: column.inset
-          rightPadding: column.inset
           wrapMode: Text.WordWrap
-          text: root.errorText !== "" ? root.errorText : root.noteText !== "" ? root.noteText : root.subline
+          text: root.errorText !== "" ? root.errorText : root.noteText
           color: root.errorText !== "" ? root.foreground : root.dim
           font.bold: root.errorText !== ""
           font.family: root.fontFamily
@@ -313,32 +335,51 @@ Panel {
         ListView {
           id: list
           visible: !blank.needed
-          width: parent.width
-          height: Math.min(contentHeight, Style.space(500))
+          // The hover fill reaches 12 px past the text, so the list does too.
+          x: -Style.space(12)
+          width: parent.width + Style.space(24)
+          height: Math.min(contentHeight, Style.space(456))
           clip: true
-          spacing: Style.space(2)
           boundsBehavior: Flickable.StopAtBounds
           // A count, not the array, so a poll does not rebuild rows and lose the scroll position.
           model: root.items.length
+          // A changed count sends the view back to the top: bring the keyboard's row back into sight.
+          onCountChanged: if (root.cursor >= 0) Qt.callLater(function() { list.positionViewAtIndex(root.cursor, ListView.Contain) })
 
-          delegate: Rectangle {
+          delegate: Item {
             id: row
             required property int index
-            readonly property var item: root.items[index] || ({ type: "row", id: "", name: "", status: "", project: "", port: "", kind: "stopped", on: false })
+            readonly property var item: root.items[index] || ({ type: "row", id: "", name: "", status: "", project: "", port: "", kind: "stopped", on: false, depth: 0 })
+            readonly property bool label: item.type === "section"
             readonly property bool group: item.type === "group"
-            readonly property bool nested: !group && item.project !== ""
-            readonly property bool busy: root.isBusy(item)
-            readonly property bool hot: rowHover.hovered || root.cursor === index
-            readonly property bool fault: group ? item.unhealthy > 0 : item.kind === "unhealthy"
+            readonly property bool bucket: group && item.bucket === true
+            readonly property bool busy: !label && root.isBusy(item)
+            readonly property bool hot: !label && (rowHover.hovered || root.cursor === index)
+            readonly property bool fault: !label && (group ? false : item.attention === true || item.kind === "unhealthy")
             readonly property string key: root.keyOf(item)
+            readonly property bool asking: root.armed === "stop:" + key || root.armed === "restart:" + key
+            // Where the text starts: a mark takes 24 px, and rows inside a project sit 24 px further in.
+            readonly property int indent: Style.space(12) + Style.space(24) * (1 + (item.depth || 0))
 
             width: ListView.view.width
-            height: Style.space(group ? 48 : 46)
-            radius: Style.cornerRadius
-            color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, hot ? 0.06 : 0)
-            border.width: root.cursor === index ? 2 : 0
-            border.color: root.foreground
-            Behavior on color { ColorAnimation { duration: Style.duration(90) } }
+            height: label ? (index === 0 ? Style.space(24) : Style.space(42)) : Style.space(48)
+
+            ConduitSectionLabel {
+              visible: row.label
+              x: Style.space(12)
+              anchors.bottom: parent.bottom
+              text: row.label ? root.sectionName(row.item.name) : ""
+              foreground: root.foreground
+              font.family: root.fontFamily
+            }
+
+            Rectangle {
+              visible: !row.label
+              anchors.fill: parent
+              radius: Style.space(12)
+              color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, row.hot ? 0.07 : 0)
+              Behavior on color { ColorAnimation { duration: Style.duration(90) } }
+            }
 
             HoverHandler { id: rowHover }
             MouseArea {
@@ -349,85 +390,98 @@ Panel {
             }
 
             Item {
-              id: mark
+              visible: !row.label
               anchors.left: parent.left
-              anchors.leftMargin: column.inset + (row.nested ? Style.space(20) : 0)
+              anchors.leftMargin: row.indent - Style.space(24)
               anchors.verticalCenter: parent.verticalCenter
-              width: Style.space(14)
+              width: Style.space(12)
               height: width
 
               ConduitStatusLED {
                 anchors.fill: parent
-                visible: !row.group || row.busy || row.fault
+                visible: row.busy || row.fault
                 size: parent.width
                 ink: root.foreground
                 signal: root.urgent
-                state_: row.busy ? "connecting" : row.fault ? "fault" : row.item.on ? "up" : "down"
+                state_: row.busy ? "connecting" : "fault"
                 ambient: root.opened
               }
               ConduitDotIcon {
                 anchors.centerIn: parent
-                visible: row.group && !row.busy && !row.fault
+                visible: row.group && !row.busy
                 name: row.item.expanded ? "chevron-down" : "chevron-right"
                 small: true
                 pitch: 2
-                lit: root.foreground
+                lit: root.dim
                 unlit: "transparent"
               }
             }
 
             Column {
-              anchors.left: mark.right
-              anchors.leftMargin: Style.space(10)
+              visible: !row.label
+              anchors.left: parent.left
+              anchors.leftMargin: row.indent
               anchors.right: controls.left
-              anchors.rightMargin: Style.space(8)
+              anchors.rightMargin: Style.space(12)
               anchors.verticalCenter: parent.verticalCenter
-              spacing: Style.space(2)
 
               Text {
                 textFormat: Text.PlainText
                 width: parent.width
                 elide: Text.ElideRight
-                text: row.item.name
-                color: row.item.on ? root.foreground : root.dim
+                text: row.bucket ? strings.t("stopped.title") : row.item.name || ""
+                color: root.foreground
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.body
-                font.bold: row.group || row.fault
+                font.weight: Font.Medium
               }
-              Text {
-                textFormat: Text.PlainText
+              Row {
                 width: parent.width
-                elide: Text.ElideRight
-                readonly property bool asking: root.armed === "stop:" + row.key || root.armed === "restart:" + row.key
-                text: {
-                  if (root.armed === "stop:" + row.key) return strings.t("confirm.stop")
-                  if (root.armed === "restart:" + row.key) return strings.t("confirm.restart")
-                  if (root.busyKey === row.key) return strings.t("busy." + root.busyVerb)
-                  if (row.group) {
-                    var t = strings.t("group.count").arg(Commons.I18n.formatNumber(row.item.running)).arg(Commons.I18n.formatNumber(row.item.total))
-                    return row.item.unhealthy > 0 ? t + " · " + root.count("unhealthy", row.item.unhealthy) : t
+
+                Text {
+                  id: detail
+                  textFormat: Text.PlainText
+                  width: Math.min(implicitWidth, parent.width - port.width)
+                  elide: Text.ElideRight
+                  text: {
+                    if (row.label) return ""
+                    if (root.armed === "stop:" + row.key) return strings.t("confirm.stop")
+                    if (root.armed === "restart:" + row.key) return strings.t("confirm.restart")
+                    if (root.busyKey === row.key) return strings.t("busy." + root.busyVerb)
+                    if (row.bucket) return root.count("stopped.count", row.item.total)
+                    if (row.group) return strings.t("group.count").arg(Commons.I18n.formatNumber(row.item.running)).arg(Commons.I18n.formatNumber(row.item.total))
+                    return root.detailOf(row.item)
                   }
-                  return row.item.port ? ":" + row.item.port + " · " + row.item.status : row.item.status
+                  color: row.asking ? root.foreground : root.dim
+                  font.bold: row.asking
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.bodySmall
                 }
-                color: asking || row.fault ? root.foreground : root.dim
-                font.bold: asking
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.bodySmall
+                Text {
+                  id: port
+                  visible: text !== ""
+                  anchors.baseline: detail.baseline
+                  textFormat: Text.PlainText
+                  text: !row.group && !row.label && row.item.port && !row.asking && !row.busy ? " · :" + row.item.port : ""
+                  width: visible ? implicitWidth : 0
+                  color: root.dim
+                  font.family: root.monoFamily
+                  font.pixelSize: Style.font.bodySmall
+                }
               }
             }
 
             Row {
               id: controls
               anchors.right: parent.right
-              anchors.rightMargin: column.inset
+              anchors.rightMargin: Style.space(12)
               anchors.verticalCenter: parent.verticalCenter
-              spacing: Style.space(4)
+              spacing: Style.space(6)
 
-              // Row actions show for the row in use, and always for a faulty one.
+              // A row shows its switch; the other actions come with hover or the keyboard.
               ConduitIconButton {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: !row.group && row.hot && row.item.port !== ""
-                size: Style.space(28)
+                visible: row.hot && !row.group && row.item.port !== ""
                 icon: "copy"
                 tooltipText: strings.t("tip.copy")
                 foreground: root.foreground
@@ -436,8 +490,7 @@ Panel {
               }
               ConduitIconButton {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: !row.group && (row.hot || row.fault)
-                size: Style.space(28)
+                visible: row.hot && !row.group
                 icon: "terminal"
                 tooltipText: strings.t("tip.logs")
                 foreground: root.foreground
@@ -447,10 +500,9 @@ Panel {
               ConduitIconButton {
                 readonly property bool restarting: row.busy && root.busyVerb === "restart"
                 anchors.verticalCenter: parent.verticalCenter
-                visible: restarting || (row.item.on && (row.hot || row.fault))
+                visible: restarting || (row.hot && !row.bucket && row.item.on === true)
                 busy: restarting
                 enabled: restarting || root.busyKey === ""
-                size: Style.space(28)
                 icon: "refresh"
                 tooltipText: strings.t("tip.restart")
                 foreground: root.foreground
@@ -459,7 +511,8 @@ Panel {
               }
               ConduitSwitch {
                 anchors.verticalCenter: parent.verticalCenter
-                checked: row.item.on
+                visible: !row.label && !row.bucket
+                checked: row.item.on === true
                 busy: row.busy
                 enabled: root.busyKey === ""
                 opacity: enabled || row.busy ? 1 : 0.45
@@ -474,7 +527,6 @@ Panel {
           readonly property int hidden: root.info.total - root.info.rows.length
           visible: hidden > 0
           textFormat: Text.PlainText
-          leftPadding: column.inset
           text: root.count("more", hidden)
           color: root.dim
           font.family: root.fontFamily

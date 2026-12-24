@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.andriar.conduit-docker",
   "name": "Conduit Docker",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "author": "andriar",
   "license": "MIT",
   "description": "Docker containers in the Omarchy bar: running and unhealthy counts, and a switch to start or stop each container.",

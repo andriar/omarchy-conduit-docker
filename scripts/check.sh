@@ -18,6 +18,9 @@ for f in i18n/*.json; do
   [[ -z $extra ]] || fail "$f has keys that are not in en.json: $extra"
 done
 
+# Layout rules: popup width and the spacing scale.
+scripts/layout-check.sh || fail "Panel.qml breaks the layout rules"
+
 for s in scripts/*.sh; do bash -n "$s" || fail "$s has a syntax error"; done
 if command -v shellcheck >/dev/null; then shellcheck -x scripts/*.sh || fail "shellcheck found problems"; fi
 if command -v node >/dev/null; then node --test tests/model.test.js >/dev/null || fail "unit tests failed"; fi

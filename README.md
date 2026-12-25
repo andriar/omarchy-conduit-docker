@@ -2,7 +2,7 @@
 
 Docker containers in the [Omarchy](https://omarchy.org) bar, in the Conduit Dot design.
 
-<p align="center"><img src="docs/list.png" alt="The Docker popup: two containers that need attention first, then two Compose projects with a switch on each row" width="420"></p>
+<p align="center"><img src="docs/list.png" alt="The Docker popup: two containers that need attention first, then two Compose projects, each on its own surface, with a switch on every row" width="380"></p>
 
 ## Features
 - The bar shows how many containers are running. An exclamation-mark icon and a second count mean some are unhealthy or restarting.

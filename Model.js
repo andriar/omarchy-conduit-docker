@@ -52,6 +52,16 @@ function crashed(row) {
   return row.state === "exited" && m !== null && STOPPED_CODES.indexOf(Number(m[1])) < 0
 }
 
+// Docker's status, short enough for one line: "Up 2 hours (healthy)" is "Up 2h".
+var UNITS = { second: "s", minute: "m", hour: "h", day: "d", week: "w", month: "mo", year: "y" }
+function short(status) {
+  return String(status || "").replace(/ ?\(healthy\)/, "")
+    .replace(/\bLess than a second\b/i, "1s")
+    .replace(/\b(?:About )?(an?|\d+) (second|minute|hour|day|week|month|year)s?\b/gi, function(all, n, unit) {
+      return (/^an?$/i.test(n) ? "1" : n) + UNITS[unit.toLowerCase()]
+    })
+}
+
 function needsAttention(row) {
   return row.kind === "unhealthy" || crashed(row)
 }
@@ -63,7 +73,8 @@ function memory() {
 }
 
 // Turns rows into list items: what needs attention, then a header per Compose project followed by
-// its containers, with lone containers on their own, then everything stopped folded under one header.
+// its containers, then lone containers, then everything stopped folded under one header. Items with the
+// same `block` share one surface; `first` and `last` mark its ends.
 function layout(rows, memo) {
   var attention = [], units = {}, keys = []
   rows.forEach(function(r) {
@@ -95,8 +106,12 @@ function layout(rows, memo) {
   var active = memo.bucket ? shown.filter(function(k) { return !memo.stopped[k] }) : shown
 
   var items = []
-  function section(name) { items.push({ type: "section", key: "s:" + name, name: name }) }
-  function add(k, depth) {
+  function add(k, depth, block) {
+    var from = items.length
+    place(k, depth)
+    for (var i = from; i < items.length; i++) items[i].block = block
+  }
+  function place(k, depth) {
     var u = units[k]
     u.rows.sort(byName)
     if (!u.project) { u.rows[0].depth = depth; items.push(u.rows[0]); return }
@@ -108,28 +123,27 @@ function layout(rows, memo) {
     if (memo.expanded[k]) u.rows.forEach(function(r) { r.depth = depth + 1; items.push(r) })
   }
 
-  if (attention.length) { section("attention"); items = items.concat(attention) }
-  if (shown.length) section(shown.some(function(k) { return units[k].project }) ? "projects" : "containers")
-  active.forEach(function(k) { add(k, 0) })
+  attention.forEach(function(r) { r.block = "attention"; items.push(r) })
+  active.forEach(function(k) { if (units[k].project) add(k, 0, k) })
+  active.forEach(function(k) { if (!units[k].project) add(k, 0, "lone") })
   if (memo.bucket && stopped.length) {
     if (memo.expanded.stopped === undefined) memo.expanded.stopped = false
     var total = stopped.reduce(function(n, k) { return n + units[k].all.length }, 0)
     items.push({ type: "group", bucket: true, key: "stopped", project: "", name: "", depth: 0, total: total, running: 0,
-                 unhealthy: 0, on: false, expanded: memo.expanded.stopped })
-    if (memo.expanded.stopped) stopped.forEach(function(k) { add(k, 1) })
+                 unhealthy: 0, on: false, block: "stopped", expanded: memo.expanded.stopped })
+    if (memo.expanded.stopped) stopped.forEach(function(k) { add(k, 1, "stopped") })
   }
+  items.forEach(function(it, i) {
+    it.first = i === 0 || items[i - 1].block !== it.block
+    it.last = i === items.length - 1 || items[i + 1].block !== it.block
+  })
   return items
 }
 
-// The next row the keyboard can stand on, going `dy` from `from` (-1: not on the list yet).
+// The row `dy` further down from `from` (-1: not on the list yet).
 function step(items, from, dy) {
-  var i = from
-  for (var n = from + dy; n >= 0 && n < items.length; n += dy) {
-    if (items[n].type !== "section") return n
-  }
-  if (i >= 0) return i
-  for (var f = 0; f < items.length; f++) if (items[f].type !== "section") return f
-  return -1
+  if (!items.length) return -1
+  return from < 0 ? 0 : Math.max(0, Math.min(items.length - 1, from + dy))
 }
 
 // The docker subcommand that flips a switch.
@@ -159,4 +173,4 @@ function reason(stderr) {
 }
 
 if (typeof module !== "undefined")
-  module.exports = { parse: parse, layout: layout, memory: memory, step: step, crashed: crashed, verbFor: verbFor, argvFor: argvFor, needsConfirm: needsConfirm, reason: reason }
+  module.exports = { parse: parse, layout: layout, memory: memory, step: step, crashed: crashed, short: short, verbFor: verbFor, argvFor: argvFor, needsConfirm: needsConfirm, reason: reason }

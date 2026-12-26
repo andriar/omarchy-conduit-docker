@@ -23,8 +23,9 @@ test("counts, ports and switch verbs", () => {
 
 test("faults lead, projects follow", () => {
   const items = M.layout(M.parse(out).rows, memo())
-  assert.deepStrictEqual(items.filter((x) => x.type === "section").map((x) => x.name), ["attention", "projects"])
-  assert.deepStrictEqual(names(items), ["db", "lone", "nap", "old", "shop", "web"])
+  assert.deepStrictEqual(names(items), ["db", "old", "shop", "web", "lone", "nap"])
+  // One surface each: the faults, every project with its containers, the lone containers.
+  assert.deepStrictEqual(items.map((x) => (x.first ? "[" : "") + x.name + (x.last ? "]" : "")), ["[db]", "[old]", "[shop", "web]", "[lone", "nap]"])
   const shop = items.find((x) => x.name === "shop")
   assert.deepStrictEqual([shop.running, shop.total, shop.unhealthy], [2, 2, 1])
   assert.strictEqual(items.find((x) => x.name === "old").expanded, false)
@@ -54,12 +55,20 @@ test("order and placement stay put while open", () => {
   assert.deepStrictEqual(names(after), before)
 })
 
-test("the keyboard steps over section labels", () => {
+test("a status fits on one line", () => {
+  const cases = { "Up 2 hours (healthy)": "Up 2h", "Up About a minute": "Up 1m", "Up Less than a second": "Up 1s",
+    "Exited (0) 2 days ago": "Exited (0) 2d ago", "Up 3 weeks (Paused)": "Up 3w (Paused)", "Up 5 seconds (health: starting)": "Up 5s (health: starting)", "": "" }
+  for (const [long, short] of Object.entries(cases)) assert.strictEqual(M.short(long), short)
+})
+
+test("the keyboard walks the rows and stops at the ends", () => {
   const items = M.layout(M.parse(out).rows, memo())
   const first = M.step(items, -1, 1)
   assert.strictEqual(items[first].name, "db")
-  assert.strictEqual(items[M.step(items, first, 1)].name, "lone")
+  assert.strictEqual(items[M.step(items, first, 1)].name, "old")
   assert.strictEqual(M.step(items, first, -1), first)
+  assert.strictEqual(M.step(items, items.length - 1, 1), items.length - 1)
+  assert.strictEqual(M.step([], -1, 1), -1)
 })
 
 test("commands and confirmation", () => {
